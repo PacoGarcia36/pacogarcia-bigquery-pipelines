@@ -1,0 +1,50 @@
+name: Reprocess VTEX
+
+# Recarga a mano un rango de fechas de pedidos de VTEX (para cuando verify_vtex marca ordenes faltantes
+# en una fecha que ya quedo fuera de la ventana movil del Daily Sync). Idempotente: pisa esas fechas.
+on:
+  workflow_dispatch:
+    inputs:
+      start_date:
+        description: 'Fecha desde (AAAA-MM-DD)'
+        required: true
+      end_date:
+        description: 'Fecha hasta (AAAA-MM-DD)'
+        required: true
+
+jobs:
+  reprocess:
+    runs-on: ubuntu-latest
+    env:
+      GCP_PROJECT: ${{ secrets.GCP_PROJECT }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Write service account credentials
+        env:
+          SA_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+        run: echo "$SA_JSON" > service_account.json
+      - name: Reprocess VTEX
+        env:
+          GOOGLE_SERVICE_ACCOUNT_FILE: service_account.json
+          VTEX_ACCOUNT: ${{ secrets.VTEX_ACCOUNT }}
+          VTEX_APP_KEY: ${{ secrets.VTEX_APP_KEY }}
+          VTEX_APP_TOKEN: ${{ secrets.VTEX_APP_TOKEN }}
+          GCP_PROJECT: ${{ secrets.GCP_PROJECT }}
+          START_DATE: ${{ inputs.start_date }}
+          END_DATE: ${{ inputs.end_date }}
+        run: python sync_vtex.py --reprocess --start-date "$START_DATE" --end-date "$END_DATE"
+      - name: Cooldown
+        run: sleep 30
+      - name: Verify VTEX integrity
+        env:
+          GOOGLE_SERVICE_ACCOUNT_FILE: service_account.json
+          VTEX_ACCOUNT: ${{ secrets.VTEX_ACCOUNT }}
+          VTEX_APP_KEY: ${{ secrets.VTEX_APP_KEY }}
+          VTEX_APP_TOKEN: ${{ secrets.VTEX_APP_TOKEN }}
+          GCP_PROJECT: ${{ secrets.GCP_PROJECT }}
+        run: python verify_vtex.py --days 30
