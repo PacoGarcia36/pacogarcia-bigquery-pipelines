@@ -150,8 +150,15 @@ def main() -> int:
             print(f"     {n:>6,} × {m}")
         duro.append(f"{len(fallidos):,} SKUs quedaron sin consultar por error de API")
     if fallidos_prod:
-        duro.append(f"{len(fallidos_prod):,} productos no se pudieron listar — "
-                    f"sus SKUs no están ni en la lista original")
+        # Tolerancia chica: un producto fantasma nuevo (404 en la API) dejaba el run en rojo todos los dias
+        # aunque el stock estuviera completo (0 SKUs sin inventario, CSV == BigQuery). Hasta 5 productos
+        # (0,05% de ~18k) avisa; mas que eso sigue siendo error duro. Para silenciar uno: sumarlo a PRODUCT_IDS_FANTASMA.
+        msg = (f"{len(fallidos_prod):,} productos no se pudieron listar — "
+               f"sus SKUs no están ni en la lista original")
+        if len(fallidos_prod) <= 5:
+            aviso.append(msg + " (dentro de la tolerancia de 5): " + ", ".join(str(f.get("product_id")) for f in fallidos_prod))
+        else:
+            duro.append(msg)
     if fallidos_det:
         # No es stock perdido: el inventario de esos SKUs está, les falta el
         # nombre del producto. Por eso avisa y no rompe.

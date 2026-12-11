@@ -1,0 +1,26 @@
+name: Keepalive
+
+# GitHub apaga los workflows programados de un repo sin commits en 60 dias ("disabled_inactivity").
+# Esto hizo caer el Daily Sync del 01-12 al 10-12. Una vez por mes deja un commit con la fecha
+# para que el repo cuente como activo y los syncs no se apaguen solos.
+on:
+  schedule:
+    - cron: '17 6 1,15 * *'   # dias 1 y 15 de cada mes
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Commit de actividad
+        run: |
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > .keepalive
+          git config user.name "keepalive-bot"
+          git config user.email "keepalive-bot@users.noreply.github.com"
+          git add .keepalive
+          git commit -m "keepalive: evita que GitHub apague los workflows por inactividad"
+          git push
